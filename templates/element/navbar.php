@@ -27,7 +27,7 @@ $menus = [
     ],
     'lecturer' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Lecturer', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
-        // e.g. ['Evaluate Videos', 'clipboard-check', ['prefix' => 'Lecturer', 'controller' => 'Evaluations', 'action' => 'index'], 'Evaluations'],
+        ['Evaluate Videos', 'clipboard-check', ['prefix' => 'Lecturer', 'controller' => 'Evaluations', 'action' => 'index'], 'Evaluations'],
     ],
     'student' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Student', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
