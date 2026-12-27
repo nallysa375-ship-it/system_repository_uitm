@@ -35,7 +35,8 @@ $menus = [
     ],
     'organisation' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Organisation', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
-        // e.g. ['Browse Projects', 'collection-play', ['prefix' => 'Organisation', 'controller' => 'Videos', 'action' => 'index'], 'Videos'],
+        // e.g.
+        ['Browse Projects', 'collection-play', ['prefix' => 'Organisation', 'controller' => 'Videos', 'action' => 'index'], 'Videos'],
     ],
 ];
 $items = $currentUser ? ($menus[$currentUser->role] ?? []) : [];
