@@ -3,7 +3,7 @@ $labels = ['submitted' => 'Submitted', 'under_review' => 'Under review', 'correc
 ?>
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">My projects</h1>
-    <?= $this->Html->link('New project', ['action' => 'add'], ['class' => 'btn btn-primary']) ?>
+    <?php if ($videos->isEmpty()): ?><?= $this->Html->link('New project', ['action' => 'add'], ['class' => 'btn btn-primary']) ?><?php endif; ?>
 </div>
 <?php if ($videos->isEmpty()): ?>
     <p class="text-muted">No projects yet. Select "New project" to start.</p>

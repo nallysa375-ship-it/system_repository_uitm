@@ -85,6 +85,12 @@ class ProjectsController extends AppController
 
             return $this->redirect(['action' => 'index']);
         }
+        // Each student (or group) submits once. Changes only after the lecturer allows resubmission.
+        if ($this->mine()->count() > 0) {
+            $this->Flash->error('You have already submitted a project. Open it from the list to see its status.');
+
+            return $this->redirect(['action' => 'index']);
+        }
         $video = $this->fetchTable('Videos')->newEmptyEntity();
         $video->student_id = $student->id;
         $video->classroom_id = $student->classroom_id;
@@ -199,6 +205,12 @@ class ProjectsController extends AppController
                     foreach ($records as $r) {
                         $files->saveOrFail($files->newEntity($r + ['video_id' => $video->id]));
                     }
+                    if (!$isNew) {
+                        $this->fetchTable('ChangeRequests')->updateAll(
+                            ['status' => 'approved'],
+                            ['video_id' => $video->id, 'status' => 'pending']
+                        );
+                    }
                     $this->logStatus($video, $isNew ? 'submitted' : 'resubmitted');
                     $this->ActivityLog->record($isNew ? 'create' : 'update', 'Submitted project "' . $video->title . '"', 'Projects');
                     $this->Flash->success($isNew ? 'Project submitted.' : 'Project resubmitted.');
@@ -256,6 +268,15 @@ class ProjectsController extends AppController
             $this->Flash->error('Enter a reason. Only approved projects can be changed, and only one request can be pending at a time.');
         } else {
             $requests->saveOrFail($requests->newEntity(['video_id' => $video->id, 'reason' => $reason, 'status' => 'pending']));
+            // The lecturer sees this under "Evaluation History & Comments" and decides
+            // whether to press "Allow Resubmission". The project is NOT unlocked here.
+            $evaluations = $this->fetchTable('Evaluations');
+            $evaluations->saveOrFail($evaluations->newEntity([
+                'video_id' => $video->id,
+                'evaluator_id' => $this->currentUser()->id,
+                'decision' => 'comment',
+                'comment' => '[Change request from student] ' . $reason,
+            ]));
             $this->ActivityLog->record('create', 'Change request for "' . $video->title . '"', 'Projects');
             $this->Flash->success('Request sent to your lecturer.');
         }
