@@ -166,6 +166,7 @@ class EvaluationsController extends AppController
             $video->status = 'approved';
             $video->locked_at = $now;
             $video->locked_by = $this->currentUser()->id;
+                        $video->is_published = 1;
             $Videos->saveOrFail($video);
         });
 

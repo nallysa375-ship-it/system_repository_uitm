@@ -1,0 +1,12 @@
+.project-card { position: relative; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease; }
+.project-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgba(20, 16, 60, .12); }
+.project-thumb { display: block; background: var(--brand-soft); }
+.project-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.project-thumb-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; color: var(--brand); font-size: .85rem; background: linear-gradient(135deg, var(--brand-soft), #e2dcfa); }
+.project-thumb-empty i { font-size: 2.25rem; }
+.project-bookmark { position: absolute; top: .6rem; right: .6rem; z-index: 2; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.project-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em; line-height: 1.3; }
+.project-title a { color: inherit; text-decoration: none; }
+.project-title a:hover { color: var(--brand); }
+.project-video { background: #000; border-radius: .85rem .85rem 0 0; }s
+video.project-video::-webkit-media-controls-fullscreen-button { display: none; }
