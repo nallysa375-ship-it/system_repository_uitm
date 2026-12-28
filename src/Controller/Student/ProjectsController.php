@@ -5,14 +5,18 @@ namespace App\Controller\Student;
 
 use App\Controller\AppController;
 use Cake\Http\Exception\ForbiddenException;
+use Cake\I18n\DateTime;
 
+/**
+ * Student projects. A project is a row in `videos`, the same table the
+ * lecturer and organisation pages use.
+ *   video_path     = https link (YouTube is embedded) OR 'videos/p_xxx.mp4' inside webroot
+ *   thumbnail_path = 'img/projects/p_xxx.jpg' inside webroot (first screenshot)
+ */
 class ProjectsController extends AppController
 {
-    private const EDITABLE = ['draft', 'needs_changes'];
-    private const TYPES = [
-        'file' => ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'zip', 'mp4'],
-        'screenshot' => ['jpg', 'jpeg', 'png'],
-    ];
+    private const FILE_TYPES = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'zip', 'mp4'];
+    private const IMAGE_TYPES = ['jpg', 'jpeg', 'png'];
     private const MAX_BYTES = 30 * 1024 * 1024;
 
     private function student()
@@ -21,42 +25,56 @@ class ProjectsController extends AppController
             ->where(['user_id' => $this->currentUser()->id])->firstOrFail();
     }
 
-    // Projek sendiri, atau projek yang student ini jadi ahli
     private function mine()
     {
         $id = $this->student()->id;
-        $projects = $this->fetchTable('Projects');
-        $member = $projects->ProjectMembers->find()->select(['project_id'])->where(['student_id' => $id]);
+        $member = $this->fetchTable('ProjectMembers')->find()->select(['video_id'])->where(['student_id' => $id]);
 
-        return $projects->find()->where(['OR' => ['Projects.student_id' => $id, 'Projects.id IN' => $member]]);
+        return $this->fetchTable('Videos')->find()
+            ->where(['OR' => ['Videos.student_id' => $id, 'Videos.id IN' => $member]]);
     }
 
     private function load($id)
     {
-        return $this->mine()->where(['Projects.id' => $id])
-            ->contain(['ProjectMembers.Students', 'ProjectFiles', 'StatusHistory', 'ChangeRequests'])
-            ->firstOrFail();
+        return $this->mine()->where(['Videos.id' => $id])->firstOrFail();
     }
 
-    private function assertOwner($project): void
+    private function isOwner($video): bool
     {
-        if ($project->student_id !== $this->student()->id) {
-            throw new ForbiddenException('Only the project owner can do this.');
-        }
+        return $video->student_id === $this->student()->id;
+    }
+
+    // Students may edit only after the lecturer asked for corrections
+    private function isEditable($video): bool
+    {
+        return $this->isOwner($video) && $video->status === 'correction_requested' && $video->locked_at === null;
+    }
+
+    private function logStatus($video, string $status): void
+    {
+        $history = $this->fetchTable('StatusHistory');
+        $history->saveOrFail($history->newEntity([
+            'video_id' => $video->id, 'user_id' => $this->currentUser()->id, 'status' => $status,
+        ]));
     }
 
     public function index()
     {
-        $projects = $this->mine()->orderBy(['Projects.modified' => 'DESC'])->all();
-        $this->set(compact('projects'));
+        $videos = $this->mine()->orderBy(['Videos.modified' => 'DESC'])->all();
+        $this->set(compact('videos'));
     }
 
     public function view($id)
     {
-        $project = $this->load($id);
-        $isOwner = $project->student_id === $this->student()->id;
-        $editable = $isOwner && in_array($project->status, self::EDITABLE, true);
-        $this->set(compact('project', 'isOwner', 'editable'));
+        $video = $this->load($id);
+        $members = $this->fetchTable('ProjectMembers')->find()->contain(['Students'])->where(['video_id' => $video->id])->all();
+        $files = $this->fetchTable('ProjectFiles')->find()->where(['video_id' => $video->id])->all();
+        $history = $this->fetchTable('StatusHistory')->find()->where(['video_id' => $video->id])->orderBy(['id' => 'ASC'])->all();
+        $feedback = $this->fetchTable('Evaluations')->find()->where(['video_id' => $video->id])->orderBy(['created' => 'ASC'])->all();
+        $requests = $this->fetchTable('ChangeRequests')->find()->where(['video_id' => $video->id])->orderBy(['id' => 'DESC'])->all();
+        $isOwner = $this->isOwner($video);
+        $editable = $this->isEditable($video);
+        $this->set(compact('video', 'members', 'files', 'history', 'feedback', 'requests', 'isOwner', 'editable'));
     }
 
     public function add()
@@ -67,125 +85,139 @@ class ProjectsController extends AppController
 
             return $this->redirect(['action' => 'index']);
         }
-        $project = $this->fetchTable('Projects')->newEmptyEntity();
-        $project->student_id = $student->id;
-        $project->classroom_id = $student->classroom_id;
-        $project->status = 'draft';
+        $video = $this->fetchTable('Videos')->newEmptyEntity();
+        $video->student_id = $student->id;
+        $video->classroom_id = $student->classroom_id;
 
-        return $this->form($project);
+        return $this->form($video);
     }
 
     public function edit($id)
     {
-        $project = $this->load($id);
-        $this->assertOwner($project);
-        if (!in_array($project->status, self::EDITABLE, true)) {
-            $this->Flash->error('This project is locked and cannot be edited.');
+        $video = $this->load($id);
+        if (!$this->isEditable($video)) {
+            $this->Flash->error('This project is locked. You can edit it only when your lecturer asks for corrections.');
 
             return $this->redirect(['action' => 'view', $id]);
         }
 
-        return $this->form($project);
+        return $this->form($video);
     }
 
-    private function form($project)
+    private function form($video)
     {
-        $projects = $this->fetchTable('Projects');
+        $isNew = $video->isNew();
+        $videos = $this->fetchTable('Videos');
+        $members = $this->fetchTable('ProjectMembers');
         $classmates = $this->fetchTable('Students')->find('list', keyField: 'id', valueField: 'student_no')
-            ->where(['classroom_id' => $project->classroom_id, 'id !=' => $project->student_id])
-            ->toArray();
+            ->where(['classroom_id' => $video->classroom_id, 'id !=' => $video->student_id])->toArray();
+        $selected = $isNew ? [] : $members->find()->where(['video_id' => $video->id])->all()->extract('student_id')->toList();
+        $videoUrl = str_starts_with((string)$video->video_path, 'http') ? (string)$video->video_path : '';
 
         if ($this->request->is(['post', 'put', 'patch'])) {
-            $projects->patchEntity($project, $this->request->getData(), [
-                'fields' => ['title', 'description', 'video_url', 'github_url', 'publish_consent'],
+            $data = $this->request->getData();
+            $videoUrl = trim((string)($data['video_url'] ?? ''));
+            $title = trim((string)($data['title'] ?? ''));
+            $github = trim((string)($data['github_url'] ?? ''));
+            $video->set([
+                'title' => $title,
+                'description' => trim((string)($data['description'] ?? '')),
+                'category' => trim((string)($data['category'] ?? '')) ?: null,
+                'tech_stack' => trim((string)($data['tech_stack'] ?? '')) ?: null,
+                'github_url' => $github ?: null,
+                'publish_consent' => empty($data['publish_consent']) ? 0 : 1,
             ]);
+            if ($title === '' || mb_strlen($title) > 200) {
+                $video->setError('title', 'Enter a title (up to 200 characters).');
+            }
+            if ($github !== '' && !preg_match('#^https://github\.com/\S+$#', $github)) {
+                $video->setError('github_url', 'Use a GitHub link: https://github.com/...');
+            }
+            if ($videoUrl !== '' && !preg_match('#^https://\S+$#', $videoUrl)) {
+                $video->setError('video_url', 'The link must start with https://');
+            }
 
-            $uploads = [];
-            $error = null;
-            foreach (['file' => 'attachments', 'screenshot' => 'screenshots'] as $kind => $field) {
-                foreach ((array)$this->request->getData($field) as $file) {
+            // Check uploads, then decide where each one goes
+            $plan = [];
+            $records = [];
+            $mp4Set = false;
+            $thumbSet = false;
+            foreach (['file' => 'attachments', 'image' => 'screenshots'] as $kind => $field) {
+                foreach ((array)($data[$field] ?? []) as $file) {
                     if (!is_object($file) || $file->getError() === UPLOAD_ERR_NO_FILE) {
                         continue;
                     }
                     $ext = strtolower(pathinfo((string)$file->getClientFilename(), PATHINFO_EXTENSION));
-                    if ($file->getError() !== UPLOAD_ERR_OK || $file->getSize() > self::MAX_BYTES
-                        || !in_array($ext, self::TYPES[$kind], true)) {
-                        $error = 'File rejected: ' . $file->getClientFilename() . ' (check the file type and size; the limit is 30MB).';
+                    $allowed = $kind === 'file' ? self::FILE_TYPES : self::IMAGE_TYPES;
+                    if ($file->getError() !== UPLOAD_ERR_OK || $file->getSize() > self::MAX_BYTES || !in_array($ext, $allowed, true)) {
+                        $video->setError('title', 'File rejected: ' . $file->getClientFilename() . ' (check the file type and size; the limit is 30MB).');
+                        continue;
                     }
-                    $uploads[] = [$kind, $file, $ext];
-                }
-            }
-
-            $submit = $this->request->getData('do') === 'submit';
-            $hasVideo = $project->video_url
-                || array_filter($uploads, fn($u) => $u[2] === 'mp4')
-                || array_filter($project->project_files ?? [], fn($f) => str_ends_with($f->stored_name, '.mp4'));
-            if ($submit && !$hasVideo) {
-                $error = 'Add a video link or upload an MP4 file before submitting.';
-            }
-
-            if ($error) {
-                $this->Flash->error($error);
-            } else {
-                if ($submit) {
-                    $project->status = $project->status === 'needs_changes' ? 'resubmitted' : 'submitted';
-                }
-                if ($projects->save($project)) {
-                    $this->saveExtras($project, $uploads, array_keys($classmates));
-                    if ($submit || !$projects->StatusHistory->exists(['project_id' => $project->id])) {
-                        $this->log_($project, $project->status);
+                    $name = 'p_' . bin2hex(random_bytes(12)) . '.' . $ext;
+                    if ($ext === 'mp4' && !$mp4Set) {
+                        $video->video_path = 'videos/' . $name;
+                        $plan[] = [$file, WWW_ROOT . 'videos' . DS, $name];
+                        $mp4Set = true;
+                    } elseif ($kind === 'image' && !$thumbSet) {
+                        $video->thumbnail_path = 'img/projects/' . $name;
+                        $plan[] = [$file, WWW_ROOT . 'img' . DS . 'projects' . DS, $name];
+                        $thumbSet = true;
+                    } else {
+                        $plan[] = [$file, ROOT . DS . 'uploads' . DS, $name];
+                        $records[] = [
+                            'kind' => $kind === 'image' ? 'screenshot' : 'file',
+                            'original_name' => $file->getClientFilename(), 'stored_name' => $name,
+                        ];
                     }
-                    $this->ActivityLog->record($submit ? 'update' : 'create', 'Saved project "' . $project->title . '"', 'Projects');
-                    $this->Flash->success($submit ? 'Project submitted.' : 'Draft saved.');
-
-                    return $this->redirect(['action' => 'view', $project->id]);
                 }
-                $this->Flash->error('Could not save. Please check the fields marked in red.');
             }
+            if (!$mp4Set && $videoUrl !== '') {
+                $video->video_path = $videoUrl;
+            }
+            if (!$video->video_path) {
+                $video->setError('video_url', 'Add a video link or upload an MP4 file.');
+            }
+
+            if (!$video->hasErrors()) {
+                $video->status = 'submitted';
+                $video->submitted_at = DateTime::now();
+                if ($isNew) {
+                    $video->is_published = 0;
+                }
+                if ($videos->save($video)) {
+                    foreach ($plan as [$file, $dir, $name]) {
+                        if (!is_dir($dir)) {
+                            mkdir($dir, 0755, true);
+                        }
+                        $file->moveTo($dir . $name);
+                    }
+                    $members->deleteAll(['video_id' => $video->id]);
+                    foreach (array_intersect((array)($data['member_ids'] ?? []), array_keys($classmates)) as $sid) {
+                        $members->saveOrFail($members->newEntity(['video_id' => $video->id, 'student_id' => $sid]));
+                    }
+                    $files = $this->fetchTable('ProjectFiles');
+                    foreach ($records as $r) {
+                        $files->saveOrFail($files->newEntity($r + ['video_id' => $video->id]));
+                    }
+                    $this->logStatus($video, $isNew ? 'submitted' : 'resubmitted');
+                    $this->ActivityLog->record($isNew ? 'create' : 'update', 'Submitted project "' . $video->title . '"', 'Projects');
+                    $this->Flash->success($isNew ? 'Project submitted.' : 'Project resubmitted.');
+
+                    return $this->redirect(['action' => 'view', $video->id]);
+                }
+            }
+            $this->Flash->error('Could not save. Please check the fields marked in red.');
+            $selected = (array)($data['member_ids'] ?? []);
         }
-        $selected = array_column($project->project_members ?? [], 'student_id');
-        $this->set(compact('project', 'classmates', 'selected'));
+        $this->set(compact('video', 'classmates', 'selected', 'videoUrl', 'isNew'));
 
         return $this->render('form');
     }
 
-    private function saveExtras($project, array $uploads, array $allowed): void
+    public function download($id, $fileId)
     {
-        $projects = $this->fetchTable('Projects');
-        $projects->ProjectMembers->deleteAll(['project_id' => $project->id]);
-        foreach (array_intersect((array)$this->request->getData('member_ids'), $allowed) as $studentId) {
-            $projects->ProjectMembers->saveOrFail($projects->ProjectMembers->newEntity(
-                ['project_id' => $project->id, 'student_id' => $studentId]
-            ));
-        }
-        $dir = ROOT . DS . 'uploads' . DS;
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-        foreach ($uploads as [$kind, $file, $ext]) {
-            $stored = bin2hex(random_bytes(16)) . '.' . $ext;
-            $file->moveTo($dir . $stored);
-            $projects->ProjectFiles->saveOrFail($projects->ProjectFiles->newEntity([
-                'project_id' => $project->id, 'kind' => $kind,
-                'original_name' => $file->getClientFilename(), 'stored_name' => $stored,
-            ]));
-        }
-    }
-
-    private function log_($project, string $status, ?string $comment = null): void
-    {
-        $history = $this->fetchTable('StatusHistory');
-        $history->saveOrFail($history->newEntity([
-            'project_id' => $project->id, 'user_id' => $this->currentUser()->id,
-            'status' => $status, 'comment' => $comment,
-        ]));
-    }
-
-    public function download($projectId, $fileId)
-    {
-        $project = $this->load($projectId);
-        $file = $this->fetchTable('ProjectFiles')->find()
-            ->where(['id' => $fileId, 'project_id' => $project->id])->firstOrFail();
+        $video = $this->load($id);
+        $file = $this->fetchTable('ProjectFiles')->find()->where(['id' => $fileId, 'video_id' => $video->id])->firstOrFail();
 
         return $this->response->withFile(
             ROOT . DS . 'uploads' . DS . $file->stored_name,
@@ -193,42 +225,41 @@ class ProjectsController extends AppController
         );
     }
 
-    public function removeFile($projectId, $fileId)
+    public function removeFile($id, $fileId)
     {
         $this->request->allowMethod('post');
-        $project = $this->load($projectId);
-        $this->assertOwner($project);
-        if (!in_array($project->status, self::EDITABLE, true)) {
+        $video = $this->load($id);
+        if (!$this->isEditable($video)) {
             throw new ForbiddenException('Project is locked.');
         }
         $files = $this->fetchTable('ProjectFiles');
-        $file = $files->find()->where(['id' => $fileId, 'project_id' => $project->id])->firstOrFail();
+        $file = $files->find()->where(['id' => $fileId, 'video_id' => $video->id])->firstOrFail();
         if ($files->delete($file)) {
             @unlink(ROOT . DS . 'uploads' . DS . $file->stored_name);
         }
 
-        return $this->redirect(['action' => 'view', $project->id]);
+        return $this->redirect(['action' => 'view', $video->id]);
     }
 
     public function requestChange($id)
     {
         $this->request->allowMethod('post');
-        $project = $this->load($id);
-        $this->assertOwner($project);
+        $video = $this->load($id);
+        if (!$this->isOwner($video)) {
+            throw new ForbiddenException('Only the project owner can do this.');
+        }
         $requests = $this->fetchTable('ChangeRequests');
         $reason = trim((string)$this->request->getData('reason'));
 
-        if ($project->status !== 'approved' || $reason === ''
-            || $requests->exists(['project_id' => $project->id, 'status' => 'pending'])) {
+        if ($video->status !== 'approved' || $reason === ''
+            || $requests->exists(['video_id' => $video->id, 'status' => 'pending'])) {
             $this->Flash->error('Enter a reason. Only approved projects can be changed, and only one request can be pending at a time.');
         } else {
-            $requests->saveOrFail($requests->newEntity(
-                ['project_id' => $project->id, 'reason' => $reason, 'status' => 'pending']
-            ));
-            $this->ActivityLog->record('create', 'Request change "' . $project->title . '"', 'Projects');
+            $requests->saveOrFail($requests->newEntity(['video_id' => $video->id, 'reason' => $reason, 'status' => 'pending']));
+            $this->ActivityLog->record('create', 'Change request for "' . $video->title . '"', 'Projects');
             $this->Flash->success('Request sent to your lecturer.');
         }
 
-        return $this->redirect(['action' => 'view', $project->id]);
+        return $this->redirect(['action' => 'view', $video->id]);
     }
 }
