@@ -41,7 +41,7 @@ class ProjectsController extends AppController
     private function assertOwner($project): void
     {
         if ($project->student_id !== $this->student()->id) {
-            throw new ForbiddenException('Hanya ketua kumpulan boleh buat tindakan ini.');
+            throw new ForbiddenException('Only the project owner can do this.');
         }
     }
 
@@ -63,7 +63,7 @@ class ProjectsController extends AppController
     {
         $student = $this->student();
         if (!$student->classroom_id) {
-            $this->Flash->error('Anda belum dimasukkan ke dalam kelas. Hubungi admin.');
+            $this->Flash->error('You are not assigned to a class yet. Please contact the admin.');
 
             return $this->redirect(['action' => 'index']);
         }
@@ -80,7 +80,7 @@ class ProjectsController extends AppController
         $project = $this->load($id);
         $this->assertOwner($project);
         if (!in_array($project->status, self::EDITABLE, true)) {
-            $this->Flash->error('Projek ini dikunci dan tidak boleh diubah.');
+            $this->Flash->error('This project is locked and cannot be edited.');
 
             return $this->redirect(['action' => 'view', $id]);
         }
@@ -110,7 +110,7 @@ class ProjectsController extends AppController
                     $ext = strtolower(pathinfo((string)$file->getClientFilename(), PATHINFO_EXTENSION));
                     if ($file->getError() !== UPLOAD_ERR_OK || $file->getSize() > self::MAX_BYTES
                         || !in_array($ext, self::TYPES[$kind], true)) {
-                        $error = 'Fail ditolak: ' . $file->getClientFilename() . ' (semak jenis dan saiz, had 30MB).';
+                        $error = 'File rejected: ' . $file->getClientFilename() . ' (check the file type and size; the limit is 30MB).';
                     }
                     $uploads[] = [$kind, $file, $ext];
                 }
@@ -121,7 +121,7 @@ class ProjectsController extends AppController
                 || array_filter($uploads, fn($u) => $u[2] === 'mp4')
                 || array_filter($project->project_files ?? [], fn($f) => str_ends_with($f->stored_name, '.mp4'));
             if ($submit && !$hasVideo) {
-                $error = 'Letak link video atau upload fail MP4 sebelum submit.';
+                $error = 'Add a video link or upload an MP4 file before submitting.';
             }
 
             if ($error) {
@@ -135,12 +135,12 @@ class ProjectsController extends AppController
                     if ($submit || !$projects->StatusHistory->exists(['project_id' => $project->id])) {
                         $this->log_($project, $project->status);
                     }
-                    $this->ActivityLog->record($submit ? 'update' : 'create', 'Simpan projek "' . $project->title . '"', 'Projects');
-                    $this->Flash->success($submit ? 'Projek dihantar.' : 'Draf disimpan.');
+                    $this->ActivityLog->record($submit ? 'update' : 'create', 'Saved project "' . $project->title . '"', 'Projects');
+                    $this->Flash->success($submit ? 'Project submitted.' : 'Draft saved.');
 
                     return $this->redirect(['action' => 'view', $project->id]);
                 }
-                $this->Flash->error('Tidak dapat disimpan. Semak ruangan bertanda merah.');
+                $this->Flash->error('Could not save. Please check the fields marked in red.');
             }
         }
         $selected = array_column($project->project_members ?? [], 'student_id');
@@ -199,7 +199,7 @@ class ProjectsController extends AppController
         $project = $this->load($projectId);
         $this->assertOwner($project);
         if (!in_array($project->status, self::EDITABLE, true)) {
-            throw new ForbiddenException('Projek dikunci.');
+            throw new ForbiddenException('Project is locked.');
         }
         $files = $this->fetchTable('ProjectFiles');
         $file = $files->find()->where(['id' => $fileId, 'project_id' => $project->id])->firstOrFail();
@@ -220,13 +220,13 @@ class ProjectsController extends AppController
 
         if ($project->status !== 'approved' || $reason === ''
             || $requests->exists(['project_id' => $project->id, 'status' => 'pending'])) {
-            $this->Flash->error('Isi sebab. Hanya satu permintaan boleh menunggu untuk projek yang approved.');
+            $this->Flash->error('Enter a reason. Only approved projects can be changed, and only one request can be pending at a time.');
         } else {
             $requests->saveOrFail($requests->newEntity(
                 ['project_id' => $project->id, 'reason' => $reason, 'status' => 'pending']
             ));
             $this->ActivityLog->record('create', 'Request change "' . $project->title . '"', 'Projects');
-            $this->Flash->success('Permintaan dihantar kepada lecturer.');
+            $this->Flash->success('Request sent to your lecturer.');
         }
 
         return $this->redirect(['action' => 'view', $project->id]);

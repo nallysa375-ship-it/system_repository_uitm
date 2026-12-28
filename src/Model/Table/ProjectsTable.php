@@ -23,13 +23,13 @@ class ProjectsTable extends Table
     {
         return $validator
             ->requirePresence('title', 'create')
-            ->notEmptyString('title', 'Sila isi tajuk.')
+            ->notEmptyString('title', 'Please enter a title.')
             ->maxLength('title', 150)
             ->allowEmptyString('description')
             ->allowEmptyString('video_url')
-            ->regex('video_url', '#^https://\S+$#', 'Link mesti bermula dengan https://')
+            ->regex('video_url', '#^https://\S+$#', 'The link must start with https://')
             ->allowEmptyString('github_url')
-            ->regex('github_url', '#^https://github\.com/\S+$#', 'Guna link https://github.com/...')
+            ->regex('github_url', '#^https://github\.com/\S+$#', 'Use a GitHub link: https://github.com/...')
             ->boolean('publish_consent');
     }
 }

@@ -6,21 +6,21 @@
     <?php if ($project->$field): ?><p><?= $this->Html->link($text, $project->$field, ['target' => '_blank', 'rel' => 'noopener']) ?></p><?php endif; ?>
 <?php endforeach; ?>
 <?php if ($project->project_members): ?>
-    <p>Ahli: <?= h(implode(', ', array_map(fn($m) => $m->student->student_no, $project->project_members))) ?></p>
+    <p>Members: <?= h(implode(', ', array_map(fn($m) => $m->student->student_no, $project->project_members))) ?></p>
 <?php endif; ?>
 
-<h2 class="h5">Fail dan screenshot</h2>
+<h2 class="h5">Files and screenshots</h2>
 <ul class="list-group mb-3">
 <?php foreach ($project->project_files as $f): ?>
     <li class="list-group-item d-flex justify-content-between">
         <?= $this->Html->link($f->original_name, ['action' => 'download', $project->id, $f->id]) ?>
         <?php if ($editable): ?>
-            <?= $this->Form->postLink('Buang', ['action' => 'removeFile', $project->id, $f->id], ['confirm' => 'Buang fail ini?']) ?>
+            <?= $this->Form->postLink('Remove', ['action' => 'removeFile', $project->id, $f->id], ['confirm' => 'Remove this file?']) ?>
         <?php endif; ?>
     </li>
 <?php endforeach; ?>
 </ul>
-<?php if ($editable): ?><?= $this->Html->link('Edit dan hantar', ['action' => 'edit', $project->id], ['class' => 'btn btn-primary mb-3']) ?><?php endif; ?>
+<?php if ($editable): ?><?= $this->Html->link('Edit and submit', ['action' => 'edit', $project->id], ['class' => 'btn btn-primary mb-3']) ?><?php endif; ?>
 
 <h2 class="h5">Status</h2>
 <ol class="list-group list-group-numbered mb-3">
@@ -32,11 +32,11 @@
 </ol>
 
 <?php foreach ($project->change_requests as $r): ?>
-    <div class="alert alert-light border">Request change (<?= h($r->status) ?>): <?= h($r->reason) ?></div>
+    <div class="alert alert-light border">Change request (<?= h($r->status) ?>): <?= h($r->reason) ?></div>
 <?php endforeach; ?>
 <?php if ($isOwner && $project->status === 'approved'): ?>
     <?= $this->Form->create(null, ['url' => ['action' => 'requestChange', $project->id]]) ?>
-    <?= $this->Form->control('reason', ['type' => 'textarea', 'label' => 'Sebab mahu ubah projek', 'required' => true]) ?>
-    <?= $this->Form->button('Hantar permintaan', ['class' => 'btn btn-warning']) ?>
+    <?= $this->Form->control('reason', ['type' => 'textarea', 'label' => 'Why do you need to change this project?', 'required' => true]) ?>
+    <?= $this->Form->button('Send request', ['class' => 'btn btn-warning']) ?>
     <?= $this->Form->end() ?>
 <?php endif; ?>

@@ -31,6 +31,7 @@ $menus = [
     ],
     'student' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Student', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
+        ['Projects', 'folder2-open', ['prefix' => 'Student', 'controller' => 'Projects', 'action' => 'index'], 'Projects'],
         // e.g. ['My Videos', 'camera-video', ['prefix' => 'Student', 'controller' => 'Videos', 'action' => 'index'], 'Videos'],
     ],
     'organisation' => [

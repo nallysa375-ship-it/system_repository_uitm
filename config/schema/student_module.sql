@@ -1,4 +1,4 @@
--- Import selepas vses_db.sql
+-- Import after vses_db.sql
 CREATE TABLE projects (
   id INT AUTO_INCREMENT PRIMARY KEY,
   student_id INT NOT NULL,
