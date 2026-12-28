@@ -27,7 +27,7 @@ $menus = [
     ],
     'lecturer' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Lecturer', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
-        // e.g. ['Evaluate Videos', 'clipboard-check', ['prefix' => 'Lecturer', 'controller' => 'Evaluations', 'action' => 'index'], 'Evaluations'],
+        ['Evaluate Videos', 'clipboard-check', ['prefix' => 'Lecturer', 'controller' => 'Evaluations', 'action' => 'index'], 'Evaluations'],
     ],
     'student' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Student', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
@@ -36,7 +36,8 @@ $menus = [
     ],
     'organisation' => [
         ['Dashboard', 'speedometer2', ['prefix' => 'Organisation', 'controller' => 'Dashboard', 'action' => 'index'], 'Dashboard'],
-        // e.g. ['Browse Projects', 'collection-play', ['prefix' => 'Organisation', 'controller' => 'Videos', 'action' => 'index'], 'Videos'],
+        // e.g.
+        ['Browse Projects', 'collection-play', ['prefix' => 'Organisation', 'controller' => 'Videos', 'action' => 'index'], 'Videos'],
     ],
 ];
 $items = $currentUser ? ($menus[$currentUser->role] ?? []) : [];
